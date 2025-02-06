@@ -1,3 +1,3 @@
-module mp4_splitter
+module github.com/vpoluyaktov/mp4_splitter
 
-go 1.18
+go 1.21

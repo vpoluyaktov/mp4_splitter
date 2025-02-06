@@ -1,0 +1,98 @@
+run:
+  timeout: 5m
+  go: "1.21"  # Specify Go version for version-specific checks
+  tests: true # Include test files in analysis
+  build-tags: []
+  skip-dirs:
+    - dist
+    - vendor
+
+linters:
+  disable-all: true
+  enable:
+    # Style and formatting
+    - gofmt        # Check if code formatted with gofmt
+    - goimports    # Check imports formatting
+    - revive       # Modern replacement for golint
+    - whitespace   # Check for unnecessary whitespace
+    - gofumpt      # Stricter gofmt
+    
+    # Bug detection
+    - bodyclose    # Check HTTP response bodies are closed
+    - errcheck     # Check error handling
+    - govet        # Reports suspicious constructs
+    - staticcheck  # Go static analysis
+    - gosec        # Security checker
+    - nilerr       # Finds returning nil instead of error
+    - errorlint    # Error wrapping checks
+    - goerr113     # Check error handling style
+    
+    # Performance
+    - gosimple     # Code simplification suggestions
+    - prealloc     # Slice preallocation suggestions
+    - gocritic     # Checks for code improvements
+    
+    # Code cleanliness
+    - unused       # Find unused code
+    - unparam      # Find unused parameters
+    - ineffassign  # Find ineffective assignments
+    - unconvert    # Remove unnecessary type conversions
+    - misspell     # Fix spelling errors
+    - godot        # Check comment punctuation
+    - thelper      # Detect test helpers not using t.Helper()
+    - tparallel    # Check proper use of t.Parallel()
+
+linters-settings:
+  govet:
+    check-shadowing: true     # Check for shadowed variables
+    enable-all: true         # Enable all checks
+  
+  revive:
+    rules:
+      - name: exported
+        severity: warning
+        disabled: false
+      - name: package-comments
+        severity: warning
+        disabled: false
+      - name: error-naming
+        severity: warning
+        disabled: false
+  
+  gosec:
+    excludes:
+      - G104  # Ignore audit logging of errors
+    includes:
+      - G401  # Check for weak crypto
+      - G402  # Check TLS config
+  
+  errorlint:
+    errorf: true    # Check for printf-style errors
+    asserts: true   # Check type assertions
+    comparison: true # Check error comparisons
+
+  gocritic:
+    enabled-tags:
+      - diagnostic
+      - style
+      - performance
+    disabled-checks:
+      - commentFormatting  # Too strict for our needs
+      - hugeParam         # Sometimes we need large value params
+
+issues:
+  exclude-use-default: false
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  
+  # Exclude some linters from running on tests files.
+  exclude-rules:
+    - path: _test\.go
+      linters:
+        - gosec      # Security checks less relevant for tests
+        - errcheck   # Error checking less strict in tests
+    
+    # Exclude some staticcheck messages
+    - linters:
+        - staticcheck
+      text: "SA1019:"  # Exclude deprecation warnings

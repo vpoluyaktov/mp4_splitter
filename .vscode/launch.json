@@ -10,8 +10,7 @@
       "request": "launch",
       "mode": "debug",
       "program": "${file}",
-      "args": ["-file", "/data/Audible/OpenAudible/books/The Ultimate Science Fiction Mega Collection- 24 of the Best Sci-Fi Books of All Time.m4b",
-          "-size", "200"]
+      "args": ["-file", "Sherlock Holmes - The Definitive Collection.m4b"]
     }
 
   ]
