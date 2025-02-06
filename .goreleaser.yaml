@@ -1,0 +1,69 @@
+version: 2
+project_name: mp4_splitter
+before:
+  hooks:
+    - go mod download
+    - go mod tidy
+    - go test -v ./...
+
+builds:
+  - id: default
+    main: ./main.go
+    binary: mp4_splitter
+    env: [CGO_ENABLED=0]
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+release:
+  ids: [default]
+  draft: true
+  replace_existing_draft: true
+  target_commitish: "{{ .Commit }}"
+  prerelease: false
+  mode: replace
+  header: |
+    ## MP4 Splitter `{{ .Tag }}` Release
+    
+    This release includes new features and improvements for the MP4 Splitter tool.
+  footer: |
+    ## Installation
+    
+    Download the appropriate binary for your platform and make it executable:
+    
+    ```bash
+    chmod +x mp4_splitter_*
+    ```
+    
+    ### Prerequisites
+    
+    Make sure you have FFmpeg installed:
+    - Ubuntu/Debian: `sudo apt-get install ffmpeg`
+    - macOS: `brew install ffmpeg`
+    - Windows: Download from [FFmpeg's official website](https://ffmpeg.org/download.html)
+
+archives:
+  - id: default
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: '{{ .ProjectName }}_{{ .Version }}_checksums.txt'
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+      - '^ci:'
+      - '^chore:'
+      - '^docs:'
+      - '^test:'
+      - '^conf:'
