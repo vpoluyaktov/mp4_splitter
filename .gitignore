@@ -7,6 +7,9 @@
 mp4_splitter
 __debug_bin*
 
+# GoReleaser distribution directory
+dist/
+
 # Test binary, built with `go test -c`
 *.test
 
