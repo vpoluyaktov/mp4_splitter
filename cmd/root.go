@@ -12,16 +12,19 @@ import (
 	"mp4_splitter/pkg/ffmpeg"
 	"mp4_splitter/pkg/logger"
 	"mp4_splitter/pkg/splitter"
+	"mp4_splitter/pkg/utils"
 )
 
 var (
 	// Global flags
-	outputDir     string
-	logLevel      string
-	logFormat     string
-	workers       int
-	retryAttempts int
-	retryDelay    time.Duration
+	outputDir      string
+	logLevel       string
+	logFormat      string
+	workers        int
+	retryAttempts  int
+	retryDelay     time.Duration
+	sizeThreshold  string // human readable format like "500MB", "1.5GB"
+	parsedSize    int64  // parsed size in bytes
 )
 
 // rootCmd represents the base command
@@ -61,6 +64,7 @@ func init() {
 	rootCmd.PersistentFlags().IntVarP(&workers, "workers", "w", 1, "Number of worker threads for parallel processing (only effective when processing multiple files)")
 	rootCmd.PersistentFlags().IntVarP(&retryAttempts, "retry-attempts", "r", 3, "Number of retry attempts for FFmpeg operations")
 	rootCmd.PersistentFlags().DurationVarP(&retryDelay, "retry-delay", "d", time.Second, "Delay between retry attempts")
+	rootCmd.PersistentFlags().StringVarP(&sizeThreshold, "size", "s", "0", "Size threshold (e.g., 500MB, 1.5GB). Files smaller than this will not be split into chapters (0means always split)")
 }
 
 func parseLogLevel(level string) logger.Level {
@@ -79,6 +83,14 @@ func parseLogLevel(level string) logger.Level {
 }
 
 func handleSplit(cmd *cobra.Command, args []string) error {
+	// Parse size threshold
+	var err error
+	if sizeThreshold != "0" {
+		parsedSize, err = utils.ParseFileSize(sizeThreshold)
+		if err != nil {
+			return fmt.Errorf("invalid size threshold: %w", err)
+		}
+	}
 	if len(args) == 0 {
 		return cmd.Help()
 	}
@@ -136,7 +148,7 @@ func handleSplit(cmd *cobra.Command, args []string) error {
 			for inputFile := range jobs {
 				ctx := context.Background() // TODO: Add proper context handling
 
-				spltr, err := splitter.New(inputFile, log, outputDir)
+				spltr, err := splitter.New(inputFile, log, outputDir, parsedSize)
 				if err != nil {
 					results <- fmt.Errorf("failed to create splitter for %s: %w", inputFile, err)
 					continue

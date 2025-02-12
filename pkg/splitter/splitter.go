@@ -35,10 +35,11 @@ type AudiobookSplitter struct {
 	outputDir        string
 	customOutputRoot string // Root directory for output if specified
 	startTime        time.Time
+	sizeThreshold    int64  // Size threshold in MB. Files smaller than this will not be split
 }
 
 // New creates a new AudiobookSplitter instance.
-func New(inputFile string, log logger.Logger, outputRoot string) (*AudiobookSplitter, error) {
+func New(inputFile string, log logger.Logger, outputRoot string, sizeThreshold int64) (*AudiobookSplitter, error) {
 	if _, err := os.Stat(inputFile); os.IsNotExist(err) {
 		return nil, fmt.Errorf("%w: %s", ErrInputFileNotExist, inputFile)
 	}
@@ -48,6 +49,7 @@ func New(inputFile string, log logger.Logger, outputRoot string) (*AudiobookSpli
 		logger:           log,
 		customOutputRoot: outputRoot,
 		startTime:        time.Now(),
+		sizeThreshold:    sizeThreshold,
 	}, nil
 }
 
@@ -86,12 +88,27 @@ func (s *AudiobookSplitter) PrepareOutputDirectory() error {
 	return nil
 }
 
-// Split splits the audiobook into chapters.
+// Split splits the audiobook into chapters or copies it whole based on size threshold.
 func (s *AudiobookSplitter) Split(ctx context.Context, ffmpegSvc *ffmpeg.Service) error {
 	if s.audiobook == nil {
 		return ErrMetadataNotLoaded
 	}
 
+	// Check file size if threshold is set
+	if s.sizeThreshold > 0 {
+		size, err := utils.GetFileSizeMB(s.inputFile)
+		if err != nil {
+			return fmt.Errorf("failed to get file size: %w", err)
+		}
+
+		if size < s.sizeThreshold {
+			s.logger.Printf("File size (%d MB) is below threshold (%d MB), copying whole file", size, s.sizeThreshold)
+			dstFile := path.Join(s.outputDir, path.Base(s.inputFile))
+			return utils.CopyFile(s.inputFile, dstFile)
+		}
+	}
+
+	// Proceed with splitting if file is large enough or no threshold is set
 	if len(s.audiobook.Chapters) < 2 {
 		return ErrInsufficientChapters
 	}

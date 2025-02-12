@@ -6,6 +6,7 @@ A command-line tool to split M4B audiobooks into individual chapter files while 
 
 - Split M4B audiobooks by chapters
 - Process multiple files in parallel with configurable worker threads (parallel processing at file level)
+- Optional size-based processing: skip splitting for small audiobooks
 - Preserve original audio quality (no re-encoding)
 - Maintain chapter titles and metadata
 - Organize output files in a clean directory structure
@@ -83,6 +84,10 @@ mp4_splitter [files...] [flags]
 -w, --workers int            Number of worker threads for parallel processing (default 1)
                              Note: worker threads are only effective when processing multiple files.
                              Single files are always processed sequentially.
+-s, --size int              Size threshold in MB (default 0)
+                             If set, files smaller than this size will not be split into chapters.
+                             Instead, they will be copied to the output directory as-is.
+                             Set to 0 to always split files regardless of size.
 -r, --retry-attempts int     Number of retry attempts for FFmpeg operations (default 3)
 -d, --retry-delay duration   Delay between retry attempts (default 1s)
 
@@ -139,7 +144,16 @@ When processing files, the tool will:
    Each worker processes one complete file at a time. If you specify only one file, it will be
    processed sequentially regardless of the number of workers specified.
 
-3. Debug mode with JSON logging:
+3. Process based on file size:
+   ```bash
+   # Don't split files smaller than 100MB
+   mp4_splitter "small_book.m4b" "large_book.m4b" -o output/ --size 100
+   ```
+   In this example:
+   - If a book is smaller than 100MB, it will be copied to the output directory as-is
+   - If a book is 100MB or larger, it will be split into chapters
+
+4. Debug mode with JSON logging:
    ```bash
    # Use JSON format with debug level and 3 retry attempts
    mp4_splitter "audiobook.m4b" -o output/ \

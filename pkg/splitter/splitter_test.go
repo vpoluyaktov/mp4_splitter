@@ -28,7 +28,7 @@ func TestNew(t *testing.T) {
 	mockLogger := logger.NewMockLogger()
 
 	t.Run("with non-existent file", func(t *testing.T) {
-		_, err := New("/non/existent/file.m4b", mockLogger, "")
+		_, err := New("/non/existent/file.m4b", mockLogger, "", 0)
 		if err == nil {
 			t.Error("expected error for non-existent file, got nil")
 		}
@@ -36,7 +36,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("with existing file", func(t *testing.T) {
 		tmpFile := createTempFile(t)
-		splitter, err := New(tmpFile, mockLogger, "")
+		splitter, err := New(tmpFile, mockLogger, "", 0)
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -49,7 +49,7 @@ func TestNew(t *testing.T) {
 func TestPrepareOutputDirectory(t *testing.T) {
 	mockLogger := logger.NewMockLogger()
 	tmpFile := createTempFile(t)
-	splitter, _ := New(tmpFile, mockLogger, "")
+	splitter, _ := New(tmpFile, mockLogger, "", 0)
 
 	// Set up test audiobook data
 	splitter.audiobook = &models.Audiobook{
@@ -85,7 +85,7 @@ func TestPrepareOutputDirectory(t *testing.T) {
 func TestSplit(t *testing.T) {
 	mockLogger := logger.NewMockLogger()
 	tmpFile := createTempFile(t)
-	splitter, _ := New(tmpFile, mockLogger, "")
+	splitter, _ := New(tmpFile, mockLogger, "", 0)
 	ffmpegSvc := &ffmpeg.Service{}
 
 	t.Run("with no metadata loaded", func(t *testing.T) {
