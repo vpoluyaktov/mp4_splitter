@@ -1,13 +1,15 @@
 package splitter
 
 import (
+	"context"
 	"os"
 	"path"
 	"testing"
 
-	"github.com/vpoluyaktov/mp4_splitter/pkg/logger"
-	"github.com/vpoluyaktov/mp4_splitter/pkg/models"
-	"github.com/vpoluyaktov/mp4_splitter/pkg/utils"
+	"mp4_splitter/pkg/ffmpeg"
+	"mp4_splitter/pkg/logger"
+	"mp4_splitter/pkg/models"
+	"mp4_splitter/pkg/utils"
 )
 
 func createTempFile(t *testing.T) string {
@@ -26,7 +28,7 @@ func TestNew(t *testing.T) {
 	mockLogger := logger.NewMockLogger()
 
 	t.Run("with non-existent file", func(t *testing.T) {
-		_, err := New("/non/existent/file.m4b", mockLogger)
+		_, err := New("/non/existent/file.m4b", mockLogger, "")
 		if err == nil {
 			t.Error("expected error for non-existent file, got nil")
 		}
@@ -34,7 +36,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("with existing file", func(t *testing.T) {
 		tmpFile := createTempFile(t)
-		splitter, err := New(tmpFile, mockLogger)
+		splitter, err := New(tmpFile, mockLogger, "")
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -47,7 +49,7 @@ func TestNew(t *testing.T) {
 func TestPrepareOutputDirectory(t *testing.T) {
 	mockLogger := logger.NewMockLogger()
 	tmpFile := createTempFile(t)
-	splitter, _ := New(tmpFile, mockLogger)
+	splitter, _ := New(tmpFile, mockLogger, "")
 
 	// Set up test audiobook data
 	splitter.audiobook = &models.Audiobook{
@@ -83,10 +85,11 @@ func TestPrepareOutputDirectory(t *testing.T) {
 func TestSplit(t *testing.T) {
 	mockLogger := logger.NewMockLogger()
 	tmpFile := createTempFile(t)
-	splitter, _ := New(tmpFile, mockLogger)
+	splitter, _ := New(tmpFile, mockLogger, "")
+	ffmpegSvc := &ffmpeg.Service{}
 
 	t.Run("with no metadata loaded", func(t *testing.T) {
-		err := splitter.Split()
+		err := splitter.Split(context.Background(), ffmpegSvc)
 		if err == nil {
 			t.Error("expected error for no metadata, got nil")
 		}
@@ -96,7 +99,7 @@ func TestSplit(t *testing.T) {
 		splitter.audiobook = &models.Audiobook{
 			Chapters: []models.Chapter{},
 		}
-		err := splitter.Split()
+		err := splitter.Split(context.Background(), ffmpegSvc)
 		if err == nil {
 			t.Error("expected error for no chapters, got nil")
 		}
@@ -113,7 +116,7 @@ func TestSplit(t *testing.T) {
 				},
 			},
 		}
-		err := splitter.Split()
+		err := splitter.Split(context.Background(), ffmpegSvc)
 		if err == nil {
 			t.Error("expected error for single chapter, got nil")
 		}
