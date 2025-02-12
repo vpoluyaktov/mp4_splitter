@@ -30,6 +30,7 @@ func (s *Service) GetMetadata(ctx context.Context, filePath string) (*models.Aud
 	var audiobook models.Audiobook
 	var lastErr error
 
+	// First get basic metadata and chapters from ffprobe
 	for attempt := 0; attempt < s.retryAttempts; attempt++ {
 		if attempt > 0 {
 			time.Sleep(s.retryDelay)
@@ -52,6 +53,44 @@ func (s *Service) GetMetadata(ctx context.Context, filePath string) (*models.Aud
 		if err := json.Unmarshal(output, &audiobook); err != nil {
 			lastErr = fmt.Errorf("failed to parse ffprobe output: %w", err)
 			continue
+		}
+
+		// Get additional metadata from mediainfo
+		cmd = exec.CommandContext(ctx, "mediainfo",
+			"--Output=JSON",
+			filePath,
+		)
+
+		output, err = cmd.Output()
+		if err != nil {
+			lastErr = fmt.Errorf("mediainfo failed (attempt %d/%d): %w", attempt+1, s.retryAttempts, err)
+			continue
+		}
+
+		var mediainfoData struct {
+			Media struct {
+				Track []struct {
+					Type string `json:"@type"`
+					Extra struct {
+						SRNM string `json:"SRNM"`
+						SRSQ string `json:"SRSQ"`
+					} `json:"extra"`
+				} `json:"track"`
+			} `json:"media"`
+		}
+
+		if err := json.Unmarshal(output, &mediainfoData); err != nil {
+			lastErr = fmt.Errorf("failed to parse mediainfo output: %w", err)
+			continue
+		}
+
+		// Look for General track type which contains the tags
+		for _, track := range mediainfoData.Media.Track {
+			if track.Type == "General" {
+				audiobook.Format.Tags.SRNM = track.Extra.SRNM
+				audiobook.Format.Tags.SRSQ = track.Extra.SRSQ
+				break
+			}
 		}
 
 		audiobook.Format.Filename = filePath

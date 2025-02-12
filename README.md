@@ -99,6 +99,18 @@ mp4_splitter [files...] [flags]
 -h, --help                   Show help message
 ```
 
+### Available Flags
+
+| Flag | Short | Default | Description |
+|------|--------|---------|-------------|
+| `--output-dir` | `-o` | | Output directory for split files (required) |
+| `--log-level` | `-l` | `info` | Log level (debug, info, warn, error) |
+| `--log-format` | `-f` | `text` | Log format (json, text) |
+| `--workers` | `-w` | `1` | Number of worker threads for parallel processing |
+| `--retry-attempts` | `-r` | `3` | Number of retry attempts for FFmpeg operations |
+| `--retry-delay` | `-d` | `1s` | Delay between retry attempts |
+| `--size` | `-s` | `0` | Size threshold (e.g., 500MB, 1.5GB). Files smaller than this won't be split |
+
 ### Log Levels
 
 - `debug`: Detailed information for debugging
@@ -146,9 +158,17 @@ When processing files, the tool will:
 
 3. Process based on file size:
    ```bash
-   # Don't split files smaller than 100MB
-   mp4_splitter "small_book.m4b" "large_book.m4b" -o output/ --size 100
+   # Don't split files smaller than 100MB (case-insensitive units)
+   mp4_splitter "small_book.m4b" "large_book.m4b" -o output/ --size 100MB
+   mp4_splitter "small_book.m4b" "large_book.m4b" -o output/ --size 100mb
+   mp4_splitter "small_book.m4b" "large_book.m4b" -o output/ --size 1.5gb
    ```
+   Supported size units (case-insensitive):
+   - B or b (bytes)
+   - KB or kb (kilobytes)
+   - MB or mb (megabytes)
+   - GB or gb (gigabytes)
+   - TB or tb (terabytes)
    In this example:
    - If a book is smaller than 100MB, it will be copied to the output directory as-is
    - If a book is 100MB or larger, it will be split into chapters

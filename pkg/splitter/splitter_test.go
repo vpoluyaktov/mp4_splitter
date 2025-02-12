@@ -49,36 +49,156 @@ func TestNew(t *testing.T) {
 func TestPrepareOutputDirectory(t *testing.T) {
 	mockLogger := logger.NewMockLogger()
 	tmpFile := createTempFile(t)
-	splitter, _ := New(tmpFile, mockLogger, "", 0)
 
-	// Set up test audiobook data
-	splitter.audiobook = &models.Audiobook{
-		Format: models.Format{
-			Tags: models.Tags{
+	tests := []struct {
+		name     string
+		tags     models.Tags
+		expected []string // path components after the base directory
+	}{
+		{
+			name: "without series",
+			tags: models.Tags{
 				Artist: "Test Artist",
 				Title:  "Test Title",
+			},
+			expected: []string{
+				"Test Artist",
+				"Test Title",
+			},
+		},
+		{
+			name: "with series",
+			tags: models.Tags{
+				Artist:      "Test Author",
+				Title:       "Test Book",
+				Series:      "Test Series",
+				SeriesIndex: "1",
+			},
+			expected: []string{
+				"Test Author",
+				"Test Series",
+				"01. Test Book",
+			},
+		},
+		{
+			name: "with series decimal index",
+			tags: models.Tags{
+				Artist:      "Test Author",
+				Title:       "Test Book",
+				Series:      "Test Series",
+				SeriesIndex: "1.5",
+			},
+			expected: []string{
+				"Test Author",
+				"Test Series",
+				"02. Test Book",
+			},
+		},
+		{
+			name: "with series no index",
+			tags: models.Tags{
+				Artist:      "Test Author",
+				Title:       "Test Book",
+				Series:      "Test Series",
+				SeriesIndex: "",
+			},
+			expected: []string{
+				"Test Author",
+				"Test Series",
+				"00. Test Book",
+			},
+		},
+		{
+			name: "with alternative series tags",
+			tags: models.Tags{
+				Artist: "Test Author",
+				Title:  "Test Book",
+				SRNM:   "Super Powereds",
+				SRSQ:   "1",
+			},
+			expected: []string{
+				"Test Author",
+				"Super Powereds",
+				"01. Test Book",
+			},
+		},
+		{
+			name: "with mixed series tags",
+			tags: models.Tags{
+				Artist:      "Test Author",
+				Title:       "Test Book",
+				Series:      "",         // Empty primary series name
+				SeriesIndex: "2",        // Primary index present
+				SRNM:        "Alt Series", // Alternative series name
+				SRSQ:        "3",         // Alternative index (should be ignored)
+			},
+			expected: []string{
+				"Test Author",
+				"Alt Series",
+				"02. Test Book",
 			},
 		},
 	}
 
-	t.Run("creates output directory", func(t *testing.T) {
-		err := splitter.PrepareOutputDirectory()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			splitter, _ := New(tmpFile, mockLogger, "", 0)
+			splitter.audiobook = &models.Audiobook{
+				Format: models.Format{
+					Tags: tt.tags,
+				},
+			}
+
+			err := splitter.PrepareOutputDirectory()
+			if err != nil {
+				t.Errorf("unexpected error: %v", err)
+			}
+
+			// Build expected path
+			expectedComponents := append([]string{path.Dir(tmpFile)}, tt.expected...)
+			expectedDir := path.Join(expectedComponents...)
+
+			if _, err := os.Stat(expectedDir); os.IsNotExist(err) {
+				t.Errorf("output directory was not created: %v", err)
+			}
+
+			// Cleanup
+			os.RemoveAll(path.Join(path.Dir(tmpFile), tt.expected[0]))
+		})
+	}
+
+	t.Run("creates output directory with custom root", func(t *testing.T) {
+		// Create a temporary directory for custom root
+		tmpDir, err := os.MkdirTemp("", "custom-root-*")
+		if err != nil {
+			t.Fatalf("failed to create temp dir: %v", err)
+		}
+		defer os.RemoveAll(tmpDir)
+
+		splitter, _ := New(tmpFile, mockLogger, tmpDir, 0)
+		splitter.audiobook = &models.Audiobook{
+			Format: models.Format{
+				Tags: models.Tags{
+					Artist: "Custom Artist",
+					Title:  "Custom Title",
+				},
+			},
+		}
+
+		err = splitter.PrepareOutputDirectory()
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 		}
 
 		expectedDir := path.Join(
-			path.Dir(tmpFile),
-			utils.SanitizeAndTruncate(splitter.audiobook.Format.Tags.Artist, 20),
-			utils.SanitizeAndTruncate(splitter.audiobook.Format.Tags.Title, 50),
+			tmpDir,
+			utils.SanitizeAndTruncate("Custom Artist", 20),
+			utils.SanitizeAndTruncate("Custom Title", 50),
 		)
 
 		if _, err := os.Stat(expectedDir); os.IsNotExist(err) {
 			t.Errorf("output directory was not created: %v", err)
 		}
-
-		// Cleanup
-		os.RemoveAll(expectedDir)
 	})
 }
 

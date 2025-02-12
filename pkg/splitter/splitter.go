@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"strconv"
+	"strings"
 	"time"
 
 	"mp4_splitter/pkg/ffmpeg"
@@ -35,7 +36,7 @@ type AudiobookSplitter struct {
 	outputDir        string
 	customOutputRoot string // Root directory for output if specified
 	startTime        time.Time
-	sizeThreshold    int64  // Size threshold in MB. Files smaller than this will not be split
+	sizeThreshold    int64 // Size threshold in MB. Files smaller than this will not be split
 }
 
 // New creates a new AudiobookSplitter instance.
@@ -75,11 +76,46 @@ func (s *AudiobookSplitter) PrepareOutputDirectory() error {
 		baseDir = s.customOutputRoot
 	}
 
-	s.outputDir = path.Join(
+	// Start with author directory
+	outputPath := []string{
 		baseDir,
 		utils.SanitizeAndTruncate(s.audiobook.Format.Tags.Artist, 20),
-		utils.SanitizeAndTruncate(s.audiobook.Format.Tags.Title, 50),
-	)
+	}
+
+	// Get series info, trying alternative tags if primary ones are empty
+	seriesName := s.audiobook.Format.Tags.Series
+	seriesIndex := s.audiobook.Format.Tags.SeriesIndex
+
+	// Try alternative tags if primary ones are empty
+	if seriesName == "" {
+		seriesName = s.audiobook.Format.Tags.SRNM
+	}
+	if seriesIndex == "" {
+		seriesIndex = s.audiobook.Format.Tags.SRSQ
+	}
+
+	// Format book title with series index if available
+	bookTitle := s.audiobook.Format.Tags.Title
+	if seriesName != "" {
+		// Add series directory with author name
+		seriesWithAuthor := fmt.Sprintf("%s - %s", s.audiobook.Format.Tags.Artist, seriesName)
+		outputPath = append(outputPath, utils.SanitizeAndTruncate(seriesWithAuthor, 100))
+
+		// Add index prefix to book title
+		index := "00"
+		if seriesIndex != "" {
+			// Try to parse the index as a float (some books use decimals like 1.5)
+			if val, err := strconv.ParseFloat(seriesIndex, 64); err == nil {
+				index = fmt.Sprintf("%02.0f", val)
+			}
+		}
+		bookTitle = fmt.Sprintf("%s. %s", index, bookTitle)
+	}
+
+	// Add book title directory
+	outputPath = append(outputPath, utils.SanitizeAndTruncate(bookTitle, 60))
+
+	s.outputDir = path.Join(outputPath...)
 
 	if err := os.MkdirAll(s.outputDir, 0o755); err != nil {
 		return fmt.Errorf("failed to create output directory: %w", err)
@@ -102,7 +138,7 @@ func (s *AudiobookSplitter) Split(ctx context.Context, ffmpegSvc *ffmpeg.Service
 		}
 
 		if size < s.sizeThreshold {
-			s.logger.Printf("File size (%d MB) is below threshold (%d MB), copying whole file", size, s.sizeThreshold)
+			s.logger.Printf("'%s': File size (%d MB) is below threshold (%d MB), copying whole file", path.Base(s.inputFile), size, s.sizeThreshold)
 			dstFile := path.Join(s.outputDir, path.Base(s.inputFile))
 			return utils.CopyFile(s.inputFile, dstFile)
 		}
@@ -113,11 +149,14 @@ func (s *AudiobookSplitter) Split(ctx context.Context, ffmpegSvc *ffmpeg.Service
 		return ErrInsufficientChapters
 	}
 
+	s.logger.Printf("'%s': Starting to split into %d chapters", path.Base(s.inputFile), len(s.audiobook.Chapters))
+
 	for i, chapter := range s.audiobook.Chapters {
+		chapterTitle := formatChapterTitle(chapter.Tags.Title)
 		s.logger.Printf("Processing chapter %d/%d: %s",
 			i+1,
 			len(s.audiobook.Chapters),
-			chapter.Tags.Title,
+			chapterTitle,
 		)
 
 		if err := s.extractChapter(ctx, ffmpegSvc, i+1, chapter); err != nil {
@@ -137,9 +176,24 @@ func (s *AudiobookSplitter) Split(ctx context.Context, ffmpegSvc *ffmpeg.Service
 	return nil
 }
 
+// formatChapterTitle formats the chapter title, handling numeric-only titles
+func formatChapterTitle(title string) string {
+	// Remove any trailing dots and whitespace
+	title = strings.TrimRight(title, ". ")
+
+	// Check if the title is just a number
+	if num, err := strconv.Atoi(title); err == nil {
+		// If it's just a number, use "Chapter NNN" format with the original number
+		return fmt.Sprintf("Chapter %03d", num)
+	}
+
+	return title
+}
+
 // extractChapter extracts a single chapter from the audiobook.
 func (s *AudiobookSplitter) extractChapter(ctx context.Context, ffmpegSvc *ffmpeg.Service, chapterNo int, chapter models.Chapter) error {
-	chapterTitle := utils.SanitizeAndTruncate(chapter.Tags.Title, 100)
+	chapterTitle := formatChapterTitle(chapter.Tags.Title)
+	chapterTitle = utils.SanitizeAndTruncate(chapterTitle, 100)
 	outputFile := path.Join(s.outputDir, fmt.Sprintf("%04d-%s.m4b", chapterNo, chapterTitle))
 
 	startTime, err := strconv.ParseFloat(chapter.StartTime, 64)

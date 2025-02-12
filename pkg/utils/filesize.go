@@ -13,8 +13,8 @@ func ParseFileSize(size string) (int64, error) {
 	// Remove any whitespace and convert to uppercase for consistency
 	size = strings.TrimSpace(strings.ToUpper(size))
 
-	// Regular expression to match number and unit
-	re := regexp.MustCompile(`^([\d.]+)\s*([KMGT]?B)$`)
+	// Regular expression to match number and unit (case insensitive)
+	re := regexp.MustCompile(`(?i)^([\d.]+)\s*([KMGT]?B)$`)
 	matches := re.FindStringSubmatch(size)
 
 	if matches == nil {
