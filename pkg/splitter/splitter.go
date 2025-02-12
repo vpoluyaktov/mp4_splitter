@@ -79,7 +79,7 @@ func (s *AudiobookSplitter) PrepareOutputDirectory() error {
 	// Start with author directory
 	outputPath := []string{
 		baseDir,
-		utils.SanitizeAndTruncate(s.audiobook.Format.Tags.Artist, 20),
+		utils.SanitizeAndTruncate(s.audiobook.Format.Tags.Artist, 50),
 	}
 
 	// Get series info, trying alternative tags if primary ones are empty
@@ -97,9 +97,8 @@ func (s *AudiobookSplitter) PrepareOutputDirectory() error {
 	// Format book title with series index if available
 	bookTitle := s.audiobook.Format.Tags.Title
 	if seriesName != "" {
-		// Add series directory with author name
-		seriesWithAuthor := fmt.Sprintf("%s - %s", s.audiobook.Format.Tags.Artist, seriesName)
-		outputPath = append(outputPath, utils.SanitizeAndTruncate(seriesWithAuthor, 100))
+		// Add series directory
+		outputPath = append(outputPath, utils.SanitizeAndTruncate(seriesName, 100))
 
 		// Add index prefix to book title
 		index := "00"
@@ -137,8 +136,10 @@ func (s *AudiobookSplitter) Split(ctx context.Context, ffmpegSvc *ffmpeg.Service
 			return fmt.Errorf("failed to get file size: %w", err)
 		}
 
-		if size < s.sizeThreshold {
-			s.logger.Printf("'%s': File size (%d MB) is below threshold (%d MB), copying whole file", path.Base(s.inputFile), size, s.sizeThreshold)
+		// Convert threshold from bytes to MB for comparison
+		thresholdMB := s.sizeThreshold / (1024 * 1024)
+		if size < thresholdMB {
+			s.logger.Printf("'%s': File size (%d MB) is below threshold (%d MB), copying whole file", path.Base(s.inputFile), size, thresholdMB)
 			dstFile := path.Join(s.outputDir, path.Base(s.inputFile))
 			return utils.CopyFile(s.inputFile, dstFile)
 		}

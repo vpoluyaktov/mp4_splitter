@@ -154,16 +154,35 @@ func TestPrepareOutputDirectory(t *testing.T) {
 				t.Errorf("unexpected error: %v", err)
 			}
 
-			// Build expected path
-			expectedComponents := append([]string{path.Dir(tmpFile)}, tt.expected...)
+			// Create a temporary directory for output
+			tmpDir, err := os.MkdirTemp("", "output-*")
+			if err != nil {
+				t.Fatalf("failed to create temp dir: %v", err)
+			}
+
+			// Use the temp directory as custom output root
+			splitter.customOutputRoot = tmpDir
+
+			// Create the output directory
+			if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+				t.Fatalf("failed to create output directory: %v", err)
+			}
+
+			// Call PrepareOutputDirectory to create the directory structure
+			if err := splitter.PrepareOutputDirectory(); err != nil {
+				t.Errorf("failed to prepare output directory: %v", err)
+			}
+
+			// Build expected path and check if it exists
+			expectedComponents := append([]string{tmpDir}, tt.expected...)
 			expectedDir := path.Join(expectedComponents...)
 
-			if _, err := os.Stat(expectedDir); os.IsNotExist(err) {
-				t.Errorf("output directory was not created: %v", err)
+			if _, err := os.Stat(expectedDir); err != nil {
+				t.Errorf("error checking output directory: %v\nexpected directory: %s", err, expectedDir)
 			}
 
 			// Cleanup
-			os.RemoveAll(path.Join(path.Dir(tmpFile), tt.expected[0]))
+			os.RemoveAll(tmpDir)
 		})
 	}
 

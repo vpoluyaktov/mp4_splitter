@@ -14,11 +14,11 @@ func ParseFileSize(size string) (int64, error) {
 	size = strings.TrimSpace(strings.ToUpper(size))
 
 	// Regular expression to match number and unit (case insensitive)
-	re := regexp.MustCompile(`(?i)^([\d.]+)\s*([KMGT]?B)$`)
+	re := regexp.MustCompile(`(?i)^([\d.]+)\s*([KMGT])?B?$`)
 	matches := re.FindStringSubmatch(size)
 
 	if matches == nil {
-		return 0, fmt.Errorf("invalid size format: %s. Expected format: 100MB, 1.5GB, etc", size)
+		return 0, fmt.Errorf("invalid size format: %s. Expected format: 100M or 100MB, 1.5G or 1.5GB, etc", size)
 	}
 
 	// Parse the number
@@ -29,16 +29,21 @@ func ParseFileSize(size string) (int64, error) {
 
 	// Convert to bytes based on unit
 	multiplier := int64(1)
-	switch matches[2] {
+	unit := strings.ToUpper(matches[2])
+	// If no unit specified, treat as bytes
+	if unit == "" {
+		unit = "B"
+	}
+	switch unit {
 	case "B":
 		multiplier = 1
-	case "KB":
+	case "K":
 		multiplier = 1024
-	case "MB":
+	case "M":
 		multiplier = 1024 * 1024
-	case "GB":
+	case "G":
 		multiplier = 1024 * 1024 * 1024
-	case "TB":
+	case "T":
 		multiplier = 1024 * 1024 * 1024 * 1024
 	default:
 		return 0, fmt.Errorf("invalid unit: %s", matches[2])

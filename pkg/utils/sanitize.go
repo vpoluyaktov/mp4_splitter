@@ -40,6 +40,4 @@ func SanitizeFileName(name string) string {
 	return name
 }
 
-// SmartTruncate truncates a string to the specified maximum length while trying to
-// preserve word boundaries. It will:
-// 1. Try to truncate at the last space before maxLen
+
