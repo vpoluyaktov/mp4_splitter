@@ -76,7 +76,7 @@ func TestPrepareOutputDirectory(t *testing.T) {
 			},
 			expected: []string{
 				"Test Author",
-				"Test Series",
+				"Test Author - Test Series",
 				"01. Test Book",
 			},
 		},
@@ -90,7 +90,7 @@ func TestPrepareOutputDirectory(t *testing.T) {
 			},
 			expected: []string{
 				"Test Author",
-				"Test Series",
+				"Test Author - Test Series",
 				"02. Test Book",
 			},
 		},
@@ -104,7 +104,7 @@ func TestPrepareOutputDirectory(t *testing.T) {
 			},
 			expected: []string{
 				"Test Author",
-				"Test Series",
+				"Test Author - Test Series",
 				"00. Test Book",
 			},
 		},
@@ -118,7 +118,7 @@ func TestPrepareOutputDirectory(t *testing.T) {
 			},
 			expected: []string{
 				"Test Author",
-				"Super Powereds",
+				"Test Author - Super Powereds",
 				"01. Test Book",
 			},
 		},
@@ -134,7 +134,7 @@ func TestPrepareOutputDirectory(t *testing.T) {
 			},
 			expected: []string{
 				"Test Author",
-				"Alt Series",
+				"Test Author - Alt Series",
 				"02. Test Book",
 			},
 		},

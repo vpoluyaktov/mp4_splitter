@@ -77,9 +77,10 @@ func (s *AudiobookSplitter) PrepareOutputDirectory() error {
 	}
 
 	// Start with author directory
+	author := utils.SanitizeAndTruncate(s.audiobook.Format.Tags.Artist, 50)
 	outputPath := []string{
 		baseDir,
-		utils.SanitizeAndTruncate(s.audiobook.Format.Tags.Artist, 50),
+		author,
 	}
 
 	// Get series info, trying alternative tags if primary ones are empty
@@ -97,8 +98,9 @@ func (s *AudiobookSplitter) PrepareOutputDirectory() error {
 	// Format book title with series index if available
 	bookTitle := s.audiobook.Format.Tags.Title
 	if seriesName != "" {
-		// Add series directory
-		outputPath = append(outputPath, utils.SanitizeAndTruncate(seriesName, 100))
+		// Add series directory with author prefix
+		seriesWithAuthor := fmt.Sprintf("%s - %s", author, seriesName)
+		outputPath = append(outputPath, utils.SanitizeAndTruncate(seriesWithAuthor, 150))
 
 		// Add index prefix to book title
 		index := "00"
