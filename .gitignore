@@ -25,10 +25,12 @@ go.work
 
 # IDE specific files
 .idea/
-.vscode/
 *.swp
 *.swo
 
 # OS specific files
 .DS_Store
 Thumbs.db
+
+# windsurf rules
+.windsurfrules

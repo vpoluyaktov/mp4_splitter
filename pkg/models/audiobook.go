@@ -41,4 +41,8 @@ type Tags struct {
 	Description      string `json:"description"`
 	Compilation      string `json:"compilation"`
 	Track            string `json:"track"`
+	Series           string `json:"series"`       // Name of the series
+	SeriesIndex      string `json:"series-index"` // Index of the book in the series
+	SRNM             string `json:"SRNM"`         // Alternative series name tag
+	SRSQ             string `json:"SRSQ"`         // Alternative series index tag
 }

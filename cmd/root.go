@@ -1,0 +1,161 @@
+// Package cmd provides the command line interface
+package cmd
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"mp4_splitter/pkg/ffmpeg"
+	"mp4_splitter/pkg/logger"
+	"mp4_splitter/pkg/splitter"
+	"mp4_splitter/pkg/utils"
+)
+
+var (
+	// Global flags.
+	outputDir     string
+	logLevel      string
+	logFormat     string
+	workers       int
+	retryAttempts int
+	retryDelay    time.Duration
+	sizeThreshold string // human readable format like "500MB", "1.5GB"
+	parsedSize    int64  // parsed size in bytes
+)
+
+// rootCmd represents the base command.
+var rootCmd = &cobra.Command{
+	Use:   "mp4_splitter [files...]",
+	Short: "Split M4B audiobooks into chapters",
+	Long: `MP4 Splitter is a tool for splitting M4B audiobooks into chapters.
+It uses FFmpeg to extract metadata and split the files.`,
+	PreRunE: func(cmd *cobra.Command, args []string) error {
+		// Parse size threshold
+		if sizeThreshold != "" {
+			size, err := utils.ParseFileSize(sizeThreshold)
+			if err != nil {
+				return fmt.Errorf("invalid size threshold: %w", err)
+			}
+			parsedSize = size / (1024 * 1024) // Convert to MB
+		}
+
+		return nil
+	},
+	RunE: runCommand,
+}
+
+// Execute adds all child commands to the root command and sets flags appropriately.
+func Execute() {
+	if err := rootCmd.Execute(); err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+}
+
+func init() {
+	rootCmd.PersistentFlags().StringVarP(&outputDir, "output", "o", "", "Output directory for split files")
+	rootCmd.PersistentFlags().StringVarP(&logLevel, "log-level", "l", "info", "Log level (debug, info, warn, error)")
+	rootCmd.PersistentFlags().StringVarP(&logFormat, "log-format", "f", "text", "Log format (text, json)")
+	rootCmd.PersistentFlags().IntVarP(&workers, "workers", "w", 1, "Number of worker threads")
+	rootCmd.PersistentFlags().IntVar(&retryAttempts, "retry-attempts", 3, "Number of retry attempts for FFmpeg operations")
+	rootCmd.PersistentFlags().DurationVar(&retryDelay, "retry-delay", time.Second, "Delay between retry attempts")
+	rootCmd.PersistentFlags().StringVar(&sizeThreshold, "size-threshold", "", "Size threshold for splitting (e.g., '500MB', '1.5GB')")
+}
+
+func runCommand(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		if err := cmd.Help(); err != nil {
+			return fmt.Errorf("failed to show help: %w", err)
+		}
+		return nil
+	}
+
+	if outputDir == "" {
+		return utils.ErrOutputDirRequired
+	}
+
+	// Create output directory if it doesn't exist
+	if err := os.MkdirAll(outputDir, 0o755); err != nil {
+		return fmt.Errorf("failed to create output directory: %w", err)
+	}
+
+	// Create logger
+	level := logger.Info
+	switch logLevel {
+	case "debug":
+		level = logger.Debug
+	case "info":
+		level = logger.Info
+	case "warn":
+		level = logger.Warn
+	case "error":
+		level = logger.Error
+	}
+
+	format := logger.FormatText
+	if logFormat == "json" {
+		format = logger.FormatJSON
+	}
+
+	log := logger.NewLogger(os.Stdout, level, format)
+
+	// Create FFmpeg service
+	ffmpegService := ffmpeg.NewService(retryAttempts, retryDelay)
+
+	// Check FFmpeg availability
+	if err := ffmpegService.CheckVersion(context.Background()); err != nil {
+		return fmt.Errorf("FFmpeg check failed: %w", err)
+	}
+
+	// Process files
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, workers)
+	hasError := false
+
+	for _, file := range args {
+		wg.Add(1)
+		sem <- struct{}{} // Acquire semaphore
+
+		go func(inputFile string) {
+			defer wg.Done()
+			defer func() { <-sem }() // Release semaphore
+
+			// Create output directory for this file
+			fileOutputDir := filepath.Join(outputDir, filepath.Base(inputFile))
+			if err := os.MkdirAll(fileOutputDir, 0o755); err != nil {
+				log.Printf("Failed to create output directory: %v", err)
+				hasError = true
+				return
+			}
+
+			// Create splitter
+			s, err := splitter.New(inputFile, fileOutputDir, outputDir, log, parsedSize)
+			if err != nil {
+				log.Printf("Failed to create splitter for %s: %v", inputFile, err)
+				hasError = true
+				return
+			}
+
+			// Split file
+			if err := s.Split(context.Background(), ffmpegService); err != nil {
+				log.Printf("Failed to split file %s: %v", inputFile, err)
+				hasError = true
+				return
+			}
+		}(file)
+	}
+
+	wg.Wait()
+
+	if hasError {
+		return utils.ErrProcessingFailed
+	}
+
+	return nil
+}

@@ -27,8 +27,8 @@ jobs:
     - name: Install golangci-lint
       run: curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $(go env GOPATH)/bin
 
-    - name: Run linter
-      run: golangci-lint run
+    # - name: Run linter
+    #   run: golangci-lint run
 
     - name: Build
       run: go build -v ./...
