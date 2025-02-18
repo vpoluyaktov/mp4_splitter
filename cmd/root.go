@@ -19,14 +19,14 @@ import (
 
 var (
 	// Global flags.
-	outputDir      string
-	logLevel       string
-	logFormat      string
-	workers        int
-	retryAttempts  int
-	retryDelay     time.Duration
-	sizeThreshold  string // human readable format like "500MB", "1.5GB"
-	parsedSize     int64  // parsed size in bytes
+	outputDir     string
+	logLevel      string
+	logFormat     string
+	workers       int
+	retryAttempts int
+	retryDelay    time.Duration
+	sizeThreshold string // human readable format like "500MB", "1.5GB"
+	parsedSize    int64  // parsed size in bytes
 )
 
 // rootCmd represents the base command.
@@ -70,7 +70,10 @@ func init() {
 
 func runCommand(cmd *cobra.Command, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("at least one input file is required")
+		if err := cmd.Help(); err != nil {
+			return fmt.Errorf("failed to show help: %w", err)
+		}
+		return nil
 	}
 
 	if outputDir == "" {

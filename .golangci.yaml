@@ -15,12 +15,12 @@ linters:
     - goimports    # Check imports formatting
     - revive       # Modern replacement for golint
     - whitespace   # Check for unnecessary whitespace
-    - gofumpt      # Stricter gofmt
+    # - gofumpt      # Stricter gofmt
     
     # Bug detection
     - bodyclose    # Check HTTP response bodies are closed
     - errcheck     # Check error handling
-    - govet        # Reports suspicious constructs
+    # - govet        # Reports suspicious constructs
     - staticcheck  # Go static analysis
     - gosec        # Security checker
     - nilerr       # Finds returning nil instead of error

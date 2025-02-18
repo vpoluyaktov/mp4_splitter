@@ -3,6 +3,7 @@ package splitter
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,21 +17,26 @@ import (
 	"mp4_splitter/pkg/utils"
 )
 
+var (
+	// ErrMissingMetadata is returned when required metadata is missing.
+	ErrMissingMetadata = errors.New("missing required metadata")
+	// ErrNoChapters is returned when no chapters are found in the audiobook.
+	ErrNoChapters = errors.New("no chapters found in audiobook")
+)
+
 // AudiobookSplitter handles the splitting of audiobook files into chapters.
 type AudiobookSplitter struct {
-	// 8-byte aligned fields
-	audiobook     *models.Audiobook
-	logger        logger.Logger
-	startTime     time.Time
-	sizeThreshold int64 // Size threshold in MB. Files smaller than this will not be split
-	// string fields
+	startTime        time.Time // 24 bytes (largest, should be placed first)
+	sizeThreshold    int64     // 8 bytes (aligns naturally after time.Time)
 	inputFile        string
 	outputDir        string
 	customOutputRoot string // Root directory for output if specified
+	logger           logger.Logger
+	audiobook        *models.Audiobook
 }
 
 // New creates a new AudiobookSplitter instance.
-func New(inputFile, outputDir string, customOutputRoot string, logger logger.Logger, sizeThreshold int64) (*AudiobookSplitter, error) {
+func New(inputFile, outputDir, customOutputRoot string, log logger.Logger, sizeThreshold int64) (*AudiobookSplitter, error) {
 	// Check if input file exists
 	if _, err := os.Stat(inputFile); err != nil {
 		return nil, fmt.Errorf("input file does not exist: %w", err)
@@ -45,7 +51,7 @@ func New(inputFile, outputDir string, customOutputRoot string, logger logger.Log
 		inputFile:        inputFile,
 		outputDir:        outputDir,
 		customOutputRoot: customOutputRoot,
-		logger:           logger,
+		logger:           log,
 		startTime:        time.Now(),
 		sizeThreshold:    sizeThreshold,
 	}, nil
@@ -54,7 +60,7 @@ func New(inputFile, outputDir string, customOutputRoot string, logger logger.Log
 // PrepareOutputDirectory creates the output directory structure based on audiobook metadata.
 func (s *AudiobookSplitter) PrepareOutputDirectory() error {
 	if s.audiobook == nil || s.audiobook.Format.Tags.Artist == "" || s.audiobook.Format.Tags.Title == "" {
-		return fmt.Errorf("missing required metadata")
+		return fmt.Errorf("%w", ErrMissingMetadata)
 	}
 
 	// Sanitize and truncate artist and title for directory names
@@ -109,7 +115,7 @@ func (s *AudiobookSplitter) PrepareOutputDirectory() error {
 }
 
 // Split splits an audiobook into chapters.
-func (s *AudiobookSplitter) Split(ctx context.Context, ffmpeg *ffmpeg.Service) error {
+func (s *AudiobookSplitter) Split(ctx context.Context, ffmpegSvc *ffmpeg.Service) error {
 	s.logger.Printf("Starting audiobook split - input: %s, output: %s", s.inputFile, s.outputDir)
 
 	// Get file size
@@ -126,7 +132,7 @@ func (s *AudiobookSplitter) Split(ctx context.Context, ffmpeg *ffmpeg.Service) e
 
 	// Extract metadata if not already loaded
 	if s.audiobook == nil {
-		audiobook, err := ffmpeg.GetMetadata(ctx, s.inputFile)
+		audiobook, err := ffmpegSvc.GetMetadata(ctx, s.inputFile)
 		if err != nil {
 			return fmt.Errorf("failed to extract metadata: %w", err)
 		}
@@ -135,7 +141,7 @@ func (s *AudiobookSplitter) Split(ctx context.Context, ffmpeg *ffmpeg.Service) e
 
 	// Check if we have chapters
 	if s.audiobook == nil || len(s.audiobook.Chapters) == 0 {
-		return fmt.Errorf("no chapters found in audiobook")
+		return fmt.Errorf("%w", ErrNoChapters)
 	}
 
 	// Create output directory if needed
@@ -153,8 +159,8 @@ func (s *AudiobookSplitter) Split(ctx context.Context, ffmpeg *ffmpeg.Service) e
 		// Convert string time values to float64 for calculation
 		startTime, _ := strconv.ParseFloat(chapter.StartTime, 64)
 		endTime, _ := strconv.ParseFloat(chapter.EndTime, 64)
-		duration := fmt.Sprintf("%f", endTime - startTime)
-		if err := ffmpeg.ExtractChapter(ctx, s.inputFile, outputFile, chapter.StartTime, duration); err != nil {
+		duration := fmt.Sprintf("%f", endTime-startTime)
+		if err := ffmpegSvc.ExtractChapter(ctx, s.inputFile, outputFile, chapter.StartTime, duration); err != nil {
 			return fmt.Errorf("failed to extract chapter: %w", err)
 		}
 	}
