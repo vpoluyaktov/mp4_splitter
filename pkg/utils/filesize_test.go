@@ -36,7 +36,6 @@ func TestParseFileSize(t *testing.T) {
 		{"MB", 0, true},
 		{"1.5.5GB", 0, true},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
 			got, err := ParseFileSize(tt.input)

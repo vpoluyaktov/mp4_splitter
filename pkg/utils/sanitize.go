@@ -39,5 +39,3 @@ func SanitizeFileName(name string) string {
 
 	return name
 }
-
-

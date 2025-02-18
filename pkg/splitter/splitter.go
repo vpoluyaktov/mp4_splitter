@@ -1,12 +1,11 @@
-// Package splitter provides functionality for splitting audiobooks into chapters.
+// Package splitter provides functionality for splitting audiobooks into chapters
 package splitter
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
-	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -17,205 +16,163 @@ import (
 	"mp4_splitter/pkg/utils"
 )
 
-var (
-	// ErrInputFileNotExist is returned when the input file does not exist.
-	ErrInputFileNotExist = errors.New("input file does not exist")
-
-	// ErrMetadataNotLoaded is returned when attempting to operate on an audiobook without loaded metadata.
-	ErrMetadataNotLoaded = errors.New("audiobook metadata not loaded")
-
-	// ErrInsufficientChapters is returned when the audiobook has less than 2 chapters.
-	ErrInsufficientChapters = errors.New("audiobook has less than 2 chapters, nothing to split")
-)
-
 // AudiobookSplitter handles the splitting of audiobook files into chapters.
 type AudiobookSplitter struct {
-	audiobook        *models.Audiobook
-	logger           logger.Logger
+	// 8-byte aligned fields
+	audiobook     *models.Audiobook
+	logger        logger.Logger
+	startTime     time.Time
+	sizeThreshold int64 // Size threshold in MB. Files smaller than this will not be split
+	// string fields
 	inputFile        string
 	outputDir        string
 	customOutputRoot string // Root directory for output if specified
-	startTime        time.Time
-	sizeThreshold    int64 // Size threshold in MB. Files smaller than this will not be split
 }
 
 // New creates a new AudiobookSplitter instance.
-func New(inputFile string, log logger.Logger, outputRoot string, sizeThreshold int64) (*AudiobookSplitter, error) {
-	if _, err := os.Stat(inputFile); os.IsNotExist(err) {
-		return nil, fmt.Errorf("%w: %s", ErrInputFileNotExist, inputFile)
+func New(inputFile, outputDir string, customOutputRoot string, logger logger.Logger, sizeThreshold int64) (*AudiobookSplitter, error) {
+	// Check if input file exists
+	if _, err := os.Stat(inputFile); err != nil {
+		return nil, fmt.Errorf("input file does not exist: %w", err)
+	}
+
+	// Create the output directory if it doesn't exist
+	if err := os.MkdirAll(outputDir, 0o755); err != nil {
+		return nil, fmt.Errorf("failed to create output directory: %w", err)
 	}
 
 	return &AudiobookSplitter{
 		inputFile:        inputFile,
-		logger:           log,
-		customOutputRoot: outputRoot,
+		outputDir:        outputDir,
+		customOutputRoot: customOutputRoot,
+		logger:           logger,
 		startTime:        time.Now(),
 		sizeThreshold:    sizeThreshold,
 	}, nil
 }
 
-// SetAudiobook sets the audiobook metadata.
-func (s *AudiobookSplitter) SetAudiobook(audiobook *models.Audiobook) {
-	s.audiobook = audiobook
-}
-
-// InputFile returns the input file path.
-func (s *AudiobookSplitter) InputFile() string {
-	return s.inputFile
-}
-
-// PrepareOutputDirectory creates the output directory structure.
+// PrepareOutputDirectory creates the output directory structure based on audiobook metadata.
 func (s *AudiobookSplitter) PrepareOutputDirectory() error {
-	if s.audiobook == nil {
-		return ErrMetadataNotLoaded
+	if s.audiobook == nil || s.audiobook.Format.Tags.Artist == "" || s.audiobook.Format.Tags.Title == "" {
+		return fmt.Errorf("missing required metadata")
 	}
 
-	// Use custom output root if specified, otherwise use input file directory
-	baseDir := path.Dir(s.inputFile)
-	if s.customOutputRoot != "" {
-		baseDir = s.customOutputRoot
-	}
+	// Sanitize and truncate artist and title for directory names
+	artist := utils.SanitizeAndTruncate(s.audiobook.Format.Tags.Artist, 20)
+	title := s.audiobook.Format.Tags.Title
 
-	// Start with author directory
-	author := utils.SanitizeAndTruncate(s.audiobook.Format.Tags.Artist, 50)
-	outputPath := []string{
-		baseDir,
-		author,
-	}
-
-	// Get series info, trying alternative tags if primary ones are empty
+	// Handle series information
 	seriesName := s.audiobook.Format.Tags.Series
 	seriesIndex := s.audiobook.Format.Tags.SeriesIndex
-
-	// Try alternative tags if primary ones are empty
 	if seriesName == "" {
+		// Try alternative series tags
 		seriesName = s.audiobook.Format.Tags.SRNM
-	}
-	if seriesIndex == "" {
-		seriesIndex = s.audiobook.Format.Tags.SRSQ
+		if seriesIndex == "" {
+			seriesIndex = s.audiobook.Format.Tags.SRSQ
+		}
 	}
 
-	// Format book title with series index if available
-	bookTitle := s.audiobook.Format.Tags.Title
+	// If we have series info, include it in the title
 	if seriesName != "" {
-		// Add series directory with author prefix
-		seriesWithAuthor := fmt.Sprintf("%s - %s", author, seriesName)
-		outputPath = append(outputPath, utils.SanitizeAndTruncate(seriesWithAuthor, 150))
+		// Sanitize series name
+		seriesName = utils.SanitizeAndTruncate(seriesName, 50)
 
-		// Add index prefix to book title
+		// Format series index
 		index := "00"
 		if seriesIndex != "" {
-			// Try to parse the index as a float (some books use decimals like 1.5)
+			// Try to parse as float first
 			if val, err := strconv.ParseFloat(seriesIndex, 64); err == nil {
 				index = fmt.Sprintf("%02.0f", val)
 			}
 		}
-		bookTitle = fmt.Sprintf("%s. %s", index, bookTitle)
+
+		// Format title with series info
+		title = fmt.Sprintf("%s. %s", index, utils.SanitizeAndTruncate(title, 50))
+		// Add series name to artist directory
+		artist = fmt.Sprintf("%s/%s - %s", artist, artist, seriesName)
 	}
 
-	// Add book title directory
-	outputPath = append(outputPath, utils.SanitizeAndTruncate(bookTitle, 60))
+	// Build the output path
+	outputPath := filepath.Join(s.outputDir, artist, title)
+	if s.customOutputRoot != "" {
+		outputPath = filepath.Join(s.customOutputRoot, artist, title)
+	}
 
-	s.outputDir = path.Join(outputPath...)
-
-	if err := os.MkdirAll(s.outputDir, 0o755); err != nil {
+	// Create the directory
+	if err := os.MkdirAll(outputPath, 0o755); err != nil {
 		return fmt.Errorf("failed to create output directory: %w", err)
 	}
 
+	// Update the output directory
+	s.outputDir = outputPath
 	return nil
 }
 
-// Split splits the audiobook into chapters or copies it whole based on size threshold.
-func (s *AudiobookSplitter) Split(ctx context.Context, ffmpegSvc *ffmpeg.Service) error {
+// Split splits an audiobook into chapters.
+func (s *AudiobookSplitter) Split(ctx context.Context, ffmpeg *ffmpeg.Service) error {
+	s.logger.Printf("Starting audiobook split - input: %s, output: %s", s.inputFile, s.outputDir)
+
+	// Get file size
+	fileSize, err := utils.GetFileSizeMB(s.inputFile)
+	if err != nil {
+		return fmt.Errorf("failed to get file size: %w", err)
+	}
+
+	// Skip small files
+	if fileSize < s.sizeThreshold {
+		s.logger.Printf("File size below threshold, skipping - size: %d MB, threshold: %d MB", fileSize, s.sizeThreshold)
+		return nil
+	}
+
+	// Extract metadata if not already loaded
 	if s.audiobook == nil {
-		return ErrMetadataNotLoaded
-	}
-
-	// Check file size if threshold is set
-	if s.sizeThreshold > 0 {
-		size, err := utils.GetFileSizeMB(s.inputFile)
+		audiobook, err := ffmpeg.GetMetadata(ctx, s.inputFile)
 		if err != nil {
-			return fmt.Errorf("failed to get file size: %w", err)
+			return fmt.Errorf("failed to extract metadata: %w", err)
 		}
-
-		// Convert threshold from bytes to MB for comparison
-		thresholdMB := s.sizeThreshold / (1024 * 1024)
-		if size < thresholdMB {
-			s.logger.Printf("'%s': File size (%d MB) is below threshold (%d MB), copying whole file", path.Base(s.inputFile), size, thresholdMB)
-			dstFile := path.Join(s.outputDir, path.Base(s.inputFile))
-			return utils.CopyFile(s.inputFile, dstFile)
-		}
+		s.audiobook = audiobook
 	}
 
-	// Proceed with splitting if file is large enough or no threshold is set
-	if len(s.audiobook.Chapters) < 2 {
-		return ErrInsufficientChapters
+	// Check if we have chapters
+	if s.audiobook == nil || len(s.audiobook.Chapters) == 0 {
+		return fmt.Errorf("no chapters found in audiobook")
 	}
 
-	s.logger.Printf("'%s': Starting to split into %d chapters", path.Base(s.inputFile), len(s.audiobook.Chapters))
+	// Create output directory if needed
+	if err := s.PrepareOutputDirectory(); err != nil {
+		return fmt.Errorf("failed to prepare output directory: %w", err)
+	}
 
+	// Process chapters
 	for i, chapter := range s.audiobook.Chapters {
 		chapterTitle := formatChapterTitle(chapter.Tags.Title)
-		s.logger.Printf("Processing chapter %d/%d: %s",
-			i+1,
-			len(s.audiobook.Chapters),
-			chapterTitle,
-		)
+		outputFile := filepath.Join(s.outputDir, fmt.Sprintf("%03d_%s.m4b", i+1, chapterTitle))
 
-		if err := s.extractChapter(ctx, ffmpegSvc, i+1, chapter); err != nil {
-			s.logger.Printf("Failed to extract chapter %s: %s",
-				chapter.Tags.Title,
-				err.Error(),
-			)
-			return fmt.Errorf("failed to extract chapter %d: %w", i+1, err)
+		s.logger.Printf("Extracting chapter %d - title: %s, start: %s, end: %s", i+1, chapterTitle, chapter.StartTime, chapter.EndTime)
+
+		// Convert string time values to float64 for calculation
+		startTime, _ := strconv.ParseFloat(chapter.StartTime, 64)
+		endTime, _ := strconv.ParseFloat(chapter.EndTime, 64)
+		duration := fmt.Sprintf("%f", endTime - startTime)
+		if err := ffmpeg.ExtractChapter(ctx, s.inputFile, outputFile, chapter.StartTime, duration); err != nil {
+			return fmt.Errorf("failed to extract chapter: %w", err)
 		}
 	}
 
-	s.logger.Printf("Finished processing audiobook in %s (%d chapters)",
-		time.Since(s.startTime).String(),
-		len(s.audiobook.Chapters),
-	)
+	s.logger.Printf("Finished splitting audiobook - duration: %v, chapters: %d", time.Since(s.startTime), len(s.audiobook.Chapters))
 
 	return nil
 }
 
-// formatChapterTitle formats the chapter title, handling numeric-only titles
+// formatChapterTitle formats the chapter title, handling numeric-only titles.
 func formatChapterTitle(title string) string {
 	// Remove any trailing dots and whitespace
 	title = strings.TrimRight(title, ". ")
-
-	// Check if the title is just a number
-	if num, err := strconv.Atoi(title); err == nil {
-		// If it's just a number, use "Chapter NNN" format with the original number
-		return fmt.Sprintf("Chapter %03d", num)
-	}
-
+	// Replace any remaining dots with underscores
+	title = strings.ReplaceAll(title, ".", "_")
+	// Replace any slashes with dashes
+	title = strings.ReplaceAll(title, "/", "-")
+	// Replace any colons with dashes
+	title = strings.ReplaceAll(title, ":", "-")
 	return title
-}
-
-// extractChapter extracts a single chapter from the audiobook.
-func (s *AudiobookSplitter) extractChapter(ctx context.Context, ffmpegSvc *ffmpeg.Service, chapterNo int, chapter models.Chapter) error {
-	chapterTitle := formatChapterTitle(chapter.Tags.Title)
-	chapterTitle = utils.SanitizeAndTruncate(chapterTitle, 100)
-	outputFile := path.Join(s.outputDir, fmt.Sprintf("%04d-%s.m4b", chapterNo, chapterTitle))
-
-	startTime, err := strconv.ParseFloat(chapter.StartTime, 64)
-	if err != nil {
-		return fmt.Errorf("invalid start time: %w", err)
-	}
-
-	endTime, err := strconv.ParseFloat(chapter.EndTime, 64)
-	if err != nil {
-		return fmt.Errorf("invalid end time: %w", err)
-	}
-
-	// Calculate duration
-	duration := fmt.Sprintf("%.3f", endTime-startTime)
-
-	// Extract the chapter using ffmpeg service
-	if err := ffmpegSvc.ExtractChapter(ctx, s.inputFile, outputFile, chapter.StartTime, duration); err != nil {
-		return fmt.Errorf("failed to extract chapter: %w", err)
-	}
-
-	return nil
 }

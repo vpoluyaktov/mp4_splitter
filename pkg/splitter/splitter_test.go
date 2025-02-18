@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"testing"
+	"time"
 
 	"mp4_splitter/pkg/ffmpeg"
 	"mp4_splitter/pkg/logger"
@@ -28,7 +29,7 @@ func TestNew(t *testing.T) {
 	mockLogger := logger.NewMockLogger()
 
 	t.Run("with non-existent file", func(t *testing.T) {
-		_, err := New("/non/existent/file.m4b", mockLogger, "", 0)
+		_, err := New("/non/existent/file.m4b", "", "", mockLogger, 0)
 		if err == nil {
 			t.Error("expected error for non-existent file, got nil")
 		}
@@ -36,7 +37,15 @@ func TestNew(t *testing.T) {
 
 	t.Run("with existing file", func(t *testing.T) {
 		tmpFile := createTempFile(t)
-		splitter, err := New(tmpFile, mockLogger, "", 0)
+		tmpDir, err := os.MkdirTemp("", "output-*")
+		if err != nil {
+			t.Fatalf("failed to create temp dir: %v", err)
+		}
+		t.Cleanup(func() {
+			os.RemoveAll(tmpDir)
+		})
+
+		splitter, err := New(tmpFile, tmpDir, "", mockLogger, 0)
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -127,10 +136,10 @@ func TestPrepareOutputDirectory(t *testing.T) {
 			tags: models.Tags{
 				Artist:      "Test Author",
 				Title:       "Test Book",
-				Series:      "",         // Empty primary series name
-				SeriesIndex: "2",        // Primary index present
+				Series:      "",           // Empty primary series name
+				SeriesIndex: "2",          // Primary index present
 				SRNM:        "Alt Series", // Alternative series name
-				SRSQ:        "3",         // Alternative index (should be ignored)
+				SRSQ:        "3",          // Alternative index (should be ignored)
 			},
 			expected: []string{
 				"Test Author",
@@ -142,22 +151,31 @@ func TestPrepareOutputDirectory(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			splitter, _ := New(tmpFile, mockLogger, "", 0)
+			// Create a temporary directory for output
+			tmpDir, err := os.MkdirTemp("", "output-*")
+			if err != nil {
+				t.Fatalf("failed to create temp dir: %v", err)
+			}
+			t.Cleanup(func() {
+				os.RemoveAll(tmpDir)
+			})
+
+			// Create splitter with temp directory
+			splitter, err := New(tmpFile, tmpDir, "", mockLogger, 0)
+			if err != nil {
+				t.Fatalf("failed to create splitter: %v", err)
+			}
+
+			// Set audiobook metadata
 			splitter.audiobook = &models.Audiobook{
 				Format: models.Format{
 					Tags: tt.tags,
 				},
 			}
 
-			err := splitter.PrepareOutputDirectory()
-			if err != nil {
+			// Prepare output directory
+			if err := splitter.PrepareOutputDirectory(); err != nil {
 				t.Errorf("unexpected error: %v", err)
-			}
-
-			// Create a temporary directory for output
-			tmpDir, err := os.MkdirTemp("", "output-*")
-			if err != nil {
-				t.Fatalf("failed to create temp dir: %v", err)
 			}
 
 			// Use the temp directory as custom output root
@@ -194,7 +212,7 @@ func TestPrepareOutputDirectory(t *testing.T) {
 		}
 		defer os.RemoveAll(tmpDir)
 
-		splitter, _ := New(tmpFile, mockLogger, tmpDir, 0)
+		splitter, _ := New(tmpFile, tmpDir, "", mockLogger, 0)
 		splitter.audiobook = &models.Audiobook{
 			Format: models.Format{
 				Tags: models.Tags{
@@ -224,8 +242,24 @@ func TestPrepareOutputDirectory(t *testing.T) {
 func TestSplit(t *testing.T) {
 	mockLogger := logger.NewMockLogger()
 	tmpFile := createTempFile(t)
-	splitter, _ := New(tmpFile, mockLogger, "", 0)
-	ffmpegSvc := &ffmpeg.Service{}
+
+	// Create temporary output directory
+	tmpDir, err := os.MkdirTemp("", "output-*")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	t.Cleanup(func() {
+		os.RemoveAll(tmpDir)
+	})
+
+	// Create splitter with temp directory
+	splitter, err := New(tmpFile, tmpDir, "", mockLogger, 0)
+	if err != nil {
+		t.Fatalf("failed to create splitter: %v", err)
+	}
+
+	// Create ffmpeg service with retry settings
+	ffmpegSvc := ffmpeg.NewService(3, time.Second)
 
 	t.Run("with no metadata loaded", func(t *testing.T) {
 		err := splitter.Split(context.Background(), ffmpegSvc)

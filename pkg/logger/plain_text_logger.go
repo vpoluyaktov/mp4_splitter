@@ -6,13 +6,13 @@ import (
 	"time"
 )
 
-// PlainTextLogger implements plain text logging with levels
+// PlainTextLogger implements plain text logging with levels.
 type PlainTextLogger struct {
 	writer io.Writer
 	level  Level
 }
 
-// NewPlainTextLogger creates a new PlainTextLogger
+// NewPlainTextLogger creates a new PlainTextLogger.
 func NewPlainTextLogger(writer io.Writer, level Level) *PlainTextLogger {
 	return &PlainTextLogger{
 		writer: writer,
@@ -37,22 +37,22 @@ func (l *PlainTextLogger) log(level Level, msg string, fields interface{}) {
 	fmt.Fprintln(l.writer)
 }
 
-// Debug logs a debug message
+// Debug logs a debug message.
 func (l *PlainTextLogger) Debug(msg string, fields interface{}) {
 	l.log(Debug, msg, fields)
 }
 
-// Info logs an info message
+// Info logs an info message.
 func (l *PlainTextLogger) Info(msg string, fields interface{}) {
 	l.log(Info, msg, fields)
 }
 
-// Warn logs a warning message
+// Warn logs a warning message.
 func (l *PlainTextLogger) Warn(msg string, fields interface{}) {
 	l.log(Warn, msg, fields)
 }
 
-// Error logs an error message
+// Error logs an error message.
 func (l *PlainTextLogger) Error(msg string, fields interface{}) {
 	l.log(Error, msg, fields)
 }
