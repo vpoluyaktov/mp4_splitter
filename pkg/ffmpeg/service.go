@@ -67,7 +67,7 @@ func (s *Service) GetMetadata(ctx context.Context, filePath string) (*models.Aud
 }
 
 // ExtractChapter extracts a single chapter from an audiobook.
-func (s *Service) ExtractChapter(ctx context.Context, inputFile, outputFile, startTime, duration string) error {
+func (s *Service) ExtractChapter(ctx context.Context, inputFile, outputFile string, startTime, duration float64) error {
 	var lastErr error
 
 	for attempt := 0; attempt < s.retryAttempts; attempt++ {
@@ -77,8 +77,8 @@ func (s *Service) ExtractChapter(ctx context.Context, inputFile, outputFile, sta
 
 		cmd := exec.CommandContext(ctx, "ffmpeg",
 			"-i", inputFile,
-			"-ss", startTime,
-			"-t", duration,
+			"-ss", fmt.Sprintf("%f", startTime),
+			"-t", fmt.Sprintf("%f", duration),
 			"-c", "copy",
 			"-y",
 			outputFile,

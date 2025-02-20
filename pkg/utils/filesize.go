@@ -53,12 +53,12 @@ func ParseFileSize(size string) (int64, error) {
 }
 
 // GetFileSizeMB returns the size of a file in megabytes.
-func GetFileSizeMB(path string) (int64, error) {
+func GetFileSizeMB(path string) (float64, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return 0, fmt.Errorf("failed to get file size: %w", err)
 	}
-	return info.Size() / (1024 * 1024), nil // Convert bytes to MB
+	return float64(info.Size()) / float64(1024*1024), nil // Convert bytes to MB using float division
 }
 
 // CopyFile copies a file from src to dst.
