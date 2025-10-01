@@ -2,7 +2,9 @@ package splitter
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -15,18 +17,6 @@ import (
 func (s *AudiobookSplitter) SplitBySize(ctx context.Context, ffmpegSvc *ffmpeg.Service) error {
 	s.logger.Printf("Starting audiobook split by size - input: %s, output: %s", s.inputFile, s.outputDir)
 
-	// Get file size
-	fileSize, err := utils.GetFileSizeMB(s.inputFile)
-	if err != nil {
-		return fmt.Errorf("failed to get file size: %w", err)
-	}
-
-	// Skip small files
-	if fileSize < s.sizeThreshold {
-		s.logger.Printf("File size below threshold, skipping - size: %d MB, threshold: %d MB", fileSize, s.sizeThreshold)
-		return nil
-	}
-
 	// Extract metadata if not already loaded
 	if s.audiobook == nil {
 		audiobook, err := ffmpegSvc.GetMetadata(ctx, s.inputFile)
@@ -36,9 +26,37 @@ func (s *AudiobookSplitter) SplitBySize(ctx context.Context, ffmpegSvc *ffmpeg.S
 		s.audiobook = audiobook
 	}
 
-	// Create output directory if needed
+	// Check if output directory already exists
 	if err := s.PrepareOutputDirectory(); err != nil {
+		if errors.Is(err, ErrDirectoryExists) {
+			s.logger.Printf("Skipping file - output directory already exists")
+			return nil
+		}
 		return fmt.Errorf("failed to prepare output directory: %w", err)
+	}
+
+	// Get file size
+	fileSize, err := utils.GetFileSizeMB(s.inputFile)
+	if err != nil {
+		return fmt.Errorf("failed to get file size: %w", err)
+	}
+
+	// For small files, just copy them to the output directory
+	if fileSize < s.sizeThreshold {
+		s.logger.Printf("File size below threshold, copying without splitting - size: %.2f MB, threshold: %.2f MB", fileSize, s.sizeThreshold)
+		// Get the output path based on metadata
+		outputPath := filepath.Join(s.outputDir, s.audiobook.Format.Tags.Title+".m4b")
+		
+		// Create output directory
+		if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {
+			return fmt.Errorf("failed to create output directory: %w", err)
+		}
+		
+		// Copy the file
+		if err := utils.CopyFile(s.inputFile, outputPath); err != nil {
+			return fmt.Errorf("failed to copy file: %w", err)
+		}
+		return nil
 	}
 
 	// Calculate parts based on chapter sizes

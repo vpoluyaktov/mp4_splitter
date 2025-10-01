@@ -173,11 +173,6 @@ func TestPrepareOutputDirectory(t *testing.T) {
 				},
 			}
 
-			// Prepare output directory
-			if err := splitter.PrepareOutputDirectory(); err != nil {
-				t.Errorf("unexpected error: %v", err)
-			}
-
 			// Use the temp directory as custom output root
 			splitter.customOutputRoot = tmpDir
 

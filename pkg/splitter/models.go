@@ -14,6 +14,8 @@ var (
 	ErrMissingMetadata = errors.New("missing required metadata")
 	// ErrNoChapters is returned when no chapters are found in the audiobook.
 	ErrNoChapters = errors.New("no chapters found in audiobook")
+	// ErrDirectoryExists is returned when the target output directory already exists.
+	ErrDirectoryExists = errors.New("output directory already exists")
 )
 
 // PartInfo stores information about a split part

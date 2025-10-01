@@ -16,8 +16,8 @@ func (s *AudiobookSplitter) PrepareOutputDirectory() error {
 	}
 
 	// Sanitize and truncate artist and title for directory names
-	artist := utils.SanitizeAndTruncate(s.audiobook.Format.Tags.Artist, 20)
-	title := s.audiobook.Format.Tags.Title
+	artist := utils.SanitizeAndTruncate(s.audiobook.Format.Tags.Artist, 30)
+	title := utils.SanitizeAndTruncate(s.audiobook.Format.Tags.Title, 100)
 
 	// Handle series information
 	seriesName := s.audiobook.Format.Tags.Series
@@ -45,15 +45,20 @@ func (s *AudiobookSplitter) PrepareOutputDirectory() error {
 		}
 
 		// Format title with series info
-		title = fmt.Sprintf("%s. %s", index, utils.SanitizeAndTruncate(title, 50))
+		title = fmt.Sprintf("%s. %s", index, utils.SanitizeAndTruncate(title, 100))
 		// Add series name to artist directory
-		artist = fmt.Sprintf("%s/%s - %s", artist, artist, seriesName)
+		artist = fmt.Sprintf("%s/%s - %s", artist, utils.SanitizeAndTruncate(artist, 50), utils.SanitizeAndTruncate(seriesName, 150))
 	}
 
 	// Build the output path
 	outputPath := filepath.Join(s.outputDir, artist, title)
 	if s.customOutputRoot != "" {
 		outputPath = filepath.Join(s.customOutputRoot, artist, title)
+	}
+
+	// Check if directory already exists
+	if _, err := os.Stat(outputPath); err == nil {
+		return ErrDirectoryExists
 	}
 
 	// Create the directory

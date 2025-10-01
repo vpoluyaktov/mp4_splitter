@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -76,6 +77,21 @@ func runCommand(cmd *cobra.Command, args []string) error {
 		}
 		return nil
 	}
+
+	// Expand glob patterns in args
+	var expandedFiles []string
+	for _, pattern := range args {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			return fmt.Errorf("invalid glob pattern '%s': %w", pattern, err)
+		}
+		if len(matches) == 0 {
+			return fmt.Errorf("no files found matching pattern '%s'", pattern)
+		}
+		expandedFiles = append(expandedFiles, matches...)
+	}
+	// Replace args with expanded files
+	args = expandedFiles
 
 	// Validate split mode
 	if splitMode != "chapter" && splitMode != "size" {
