@@ -25,8 +25,9 @@ var (
 	workers       int
 	retryAttempts int
 	retryDelay    time.Duration
-	sizeThreshold string // human readable format like "500MB", "1.5GB"
-	parsedSize    int64  // parsed size in bytes
+	sizeThreshold string  // human readable format like "500MB", "1.5GB"
+	parsedSize    float64 // parsed size in MB
+	splitMode     string  // split mode: "chapter" or "size"
 )
 
 // rootCmd represents the base command.
@@ -42,7 +43,7 @@ It uses FFmpeg to extract metadata and split the files.`,
 			if err != nil {
 				return fmt.Errorf("invalid size threshold: %w", err)
 			}
-			parsedSize = size / (1024 * 1024) // Convert to MB
+			parsedSize = float64(size) / float64(1024*1024) // Convert to MB using float division
 		}
 
 		return nil
@@ -66,6 +67,7 @@ func init() {
 	rootCmd.PersistentFlags().IntVar(&retryAttempts, "retry-attempts", 3, "Number of retry attempts for FFmpeg operations")
 	rootCmd.PersistentFlags().DurationVar(&retryDelay, "retry-delay", time.Second, "Delay between retry attempts")
 	rootCmd.PersistentFlags().StringVar(&sizeThreshold, "size-threshold", "", "Size threshold for splitting (e.g., '500MB', '1.5GB')")
+	rootCmd.PersistentFlags().StringVar(&splitMode, "split-mode", "size", "Split mode: 'size' or 'chapter'")
 }
 
 func runCommand(cmd *cobra.Command, args []string) error {
@@ -74,6 +76,26 @@ func runCommand(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("failed to show help: %w", err)
 		}
 		return nil
+	}
+
+	// Expand glob patterns in args
+	var expandedFiles []string
+	for _, pattern := range args {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			return fmt.Errorf("invalid glob pattern '%s': %w", pattern, err)
+		}
+		if len(matches) == 0 {
+			return fmt.Errorf("no files found matching pattern '%s'", pattern)
+		}
+		expandedFiles = append(expandedFiles, matches...)
+	}
+	// Replace args with expanded files
+	args = expandedFiles
+
+	// Validate split mode
+	if splitMode != "chapter" && splitMode != "size" {
+		return fmt.Errorf("invalid split mode '%s': must be 'chapter' or 'size'", splitMode)
 	}
 
 	if outputDir == "" {
@@ -126,25 +148,24 @@ func runCommand(cmd *cobra.Command, args []string) error {
 			defer wg.Done()
 			defer func() { <-sem }() // Release semaphore
 
-			// Create output directory for this file
-			fileOutputDir := filepath.Join(outputDir, filepath.Base(inputFile))
-			if err := os.MkdirAll(fileOutputDir, 0o755); err != nil {
-				log.Printf("Failed to create output directory: %v", err)
-				hasError = true
-				return
-			}
-
 			// Create splitter
-			s, err := splitter.New(inputFile, fileOutputDir, outputDir, log, parsedSize)
+			s, err := splitter.New(inputFile, outputDir, outputDir, log, parsedSize)
 			if err != nil {
 				log.Printf("Failed to create splitter for %s: %v", inputFile, err)
 				hasError = true
 				return
 			}
 
-			// Split file
-			if err := s.Split(context.Background(), ffmpegService); err != nil {
-				log.Printf("Failed to split file %s: %v", inputFile, err)
+			// Split file based on mode
+			var splitErr error
+			if splitMode == "size" {
+				splitErr = s.SplitBySize(context.Background(), ffmpegService)
+			} else {
+				splitErr = s.Split(context.Background(), ffmpegService)
+			}
+
+			if splitErr != nil {
+				log.Printf("Failed to split file %s: %v", inputFile, splitErr)
 				hasError = true
 				return
 			}
